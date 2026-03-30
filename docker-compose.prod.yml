@@ -1,0 +1,82 @@
+services:
+  python-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: python-api-prod
+    ports:
+      - "8000:80"
+    environment:
+      - DATABASE_URL=postgresql://admin:password@db:5432/churn_db
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:80/docs')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  csharp-backend:
+    image: devinbjackson/churn-backend:latest
+    container_name: csharp-backend-prod
+    ports:
+      - "8001:80"
+    environment:
+      - ASPNETCORE_URLS=http://+:80
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Host=db;Database=churn_db;Username=admin;Password=password
+      - Redis__Connection=redis:6379
+    depends_on:
+      - python-api
+      - db
+      - redis
+    restart: unless-stopped
+
+  frontend:
+    image: devinbjackson/churn-frontend:latest
+    container_name: frontend-prod
+    ports:
+      - "3000:80"
+    depends_on:
+      - csharp-backend
+    restart: unless-stopped
+
+  db:
+    image: postgres:15
+    container_name: postgres-db-prod
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=churn_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d churn_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis-prod
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
