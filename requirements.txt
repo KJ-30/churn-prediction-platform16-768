@@ -1,0 +1,5 @@
+pandas
+scikit-learn==1.7.1
+fastapi
+uvicorn[standard]
+joblib
