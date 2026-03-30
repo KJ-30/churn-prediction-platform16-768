@@ -1,0 +1,73 @@
+# 生产环境 Docker Compose 配置
+# 用于本地测试生产镜像，不修改原有的 docker-compose.yml
+
+version: '3.8'
+
+services:
+  # FastAPI Python ML API 服务
+  python-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: python-api-prod
+    ports:
+      - '8000:80'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://admin:password@db:5432/churn_db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - ENVIRONMENT=production
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'python -c ''import socket; s=socket.socket(); s.connect(("localhost",80)); s.close()''']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # PostgreSQL 数据库服务
+  db:
+    image: postgres:15-alpine
+    container_name: postgres-db-prod
+    ports:
+      - '5432:5432'
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-admin}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_DB=${POSTGRES_DB:-churn_db}
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-admin} -d ${POSTGRES_DB:-churn_db}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Redis 缓存服务
+  redis:
+    image: redis:7-alpine
+    container_name: redis-prod
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data_prod:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    command: redis-server --appendonly yes
+
+volumes:
+  postgres_data_prod:
+    driver: local
+  redis_data_prod:
+    driver: local
