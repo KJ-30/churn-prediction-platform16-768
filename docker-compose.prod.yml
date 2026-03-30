@@ -1,0 +1,39 @@
+services:
+  # The Python ML API Service
+  python-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: python-api-prod
+    ports:
+      - "8000:80"
+    environment:
+      - ENVIRONMENT=production
+
+  # The C# Backend Service
+  csharp-backend:
+    build:
+      context: ./ChurnPlatform.Backend
+      dockerfile: Dockerfile
+    container_name: csharp-backend-prod
+    ports:
+      - "8001:80"
+    environment:
+      - ASPNETCORE_URLS=http://+:80
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=${DATABASE_CONNECTION_STRING}
+    depends_on:
+      - python-api
+
+  # The React Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend-prod
+    ports:
+      - "80:80"
+    depends_on:
+      - csharp-backend
+
+# No PostgreSQL service in production - using managed database
